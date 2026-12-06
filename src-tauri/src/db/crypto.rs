@@ -271,7 +271,9 @@ pub async fn migrate_plaintext_to_encrypted(
 
     let plain_options = SqliteConnectOptions::new()
         .filename(db_path)
-        .create_if_missing(false)
+        // SQLite 的 ATTACH DATABASE 会继承主连接的 SQLITE_OPEN_CREATE 标志；
+        // 必须开启 create_if_missing(true)，否则无法新建 clipboard.db.encrypting 目标库。
+        .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Normal)
         .disable_statement_logging();
