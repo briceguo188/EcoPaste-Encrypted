@@ -204,9 +204,9 @@ pub fn position_window(app_handle: &AppHandle, label: &str, pos: WindowPosition)
 }
 
 /// 剪贴板窗口显示前按设置应用窗口定位策略。
-/// 始终先调用 `restore_window_state` 恢复尺寸与合法位置（含越界 fallback）；
-/// 非 Remember 策略再由 `position_window` 覆盖位置。
-/// 平台 `show_window` 需要在主线程闭包里调用，避免 set_position 与 show 异步交错产生闪烁。
+/// - Remember 策略走 `restore_window_state`（按逻辑尺寸跨 DPI 归一化并恢复位置）；
+/// - FollowCursor / Center 策略直接读取逻辑尺寸并一步到位定位到光标所在屏，
+///   避免先弹回旧显示器再跳到新显示器引发两次 `WM_DPICHANGED` 重绘与卡顿。
 fn apply_clipboard_window_layout(app_handle: &AppHandle) -> Result<()> {
     let Some(store) = app_handle.try_state::<SettingsStore>() else {
         return Ok(());
@@ -214,14 +214,14 @@ fn apply_clipboard_window_layout(app_handle: &AppHandle) -> Result<()> {
     let snap = store.snapshot();
     let position = snap.clipboard.window.position;
 
-    let _ = state::restore_window_state(app_handle, CLIPBOARD_WINDOW_LABEL)?;
-
     if matches!(position, WindowPosition::Remember) {
+        let _ = state::restore_window_state(app_handle, CLIPBOARD_WINDOW_LABEL)?;
         return Ok(());
     }
 
+    let saved_logical = state::saved_logical_size(app_handle, CLIPBOARD_WINDOW_LABEL);
     let window = get_window(app_handle, CLIPBOARD_WINDOW_LABEL)?;
-    position::position_window(&window, position)
+    position::position_window_with_logical_size(&window, position, saved_logical)
 }
 
 /// 保存当前所有窗口的几何信息。供应用退出（`RunEvent::ExitRequested`）时调用，

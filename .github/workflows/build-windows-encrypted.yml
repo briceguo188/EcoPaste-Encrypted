@@ -69,10 +69,11 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Run SQLCipher & Windows DPAPI encryption tests
+      - name: Run SQLCipher, Windows DPAPI & multi-monitor DPI tests
         shell: pwsh
         run: |
           cargo test --manifest-path src-tauri/Cargo.toml db::crypto -- --nocapture
+          cargo test --manifest-path src-tauri/Cargo.toml window::position -- --nocapture
 
       - name: Build encrypted Windows x64 EcoPaste (EXE + NSIS installer)
         shell: pwsh

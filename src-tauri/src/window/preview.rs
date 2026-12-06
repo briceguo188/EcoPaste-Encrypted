@@ -559,15 +559,25 @@ fn apply_preview_window_bounds(
     window: &WebviewWindow,
     work_area: &PhysicalRect<i32, u32>,
 ) -> Result<()> {
+    let target_pos = PhysicalPosition::new(work_area.position.x, work_area.position.y);
     let size = preview_window_size(work_area);
 
     window
-        .set_position(PhysicalPosition::new(
-            work_area.position.x,
-            work_area.position.y,
-        ))
+        .set_position(target_pos)
         .map_err(|e| anyhow::anyhow!(e))?;
     window.set_size(size).map_err(|e| anyhow::anyhow!(e))?;
+
+    // Windows 跨异 DPI 显示器时 WM_DPICHANGED 可能偏移原点或微调尺寸，做一次幂等校准。
+    if let Ok(actual_pos) = window.outer_position() {
+        if actual_pos.x != target_pos.x || actual_pos.y != target_pos.y {
+            let _ = window.set_position(target_pos);
+        }
+    }
+    if let Ok(actual_size) = window.inner_size() {
+        if actual_size.width != size.width || actual_size.height != size.height {
+            let _ = window.set_size(size);
+        }
+    }
     Ok(())
 }
 
