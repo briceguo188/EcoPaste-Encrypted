@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod crypto;
 pub mod file_icons;
 pub mod groups;
 pub mod init;

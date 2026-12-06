@@ -231,8 +231,16 @@ pub async fn export_history_backup(
 
     checkpoint_database(pool).await?;
 
+    // 导出可跨设备恢复的标准 SQLite 临时副本供 `.ecopastebak` 打包（加密保护由备份包密码负责；
+    // 临时目录在函数返回时自动清理，恢复导入时会由 db::init 重新以本机 DPAPI+SQLCipher 加密）。
+    let export_dir = tempfile::tempdir().context("failed to create temp dir for backup db export")?;
+    let portable_db_path = export_dir.path().join(DB_FILENAME);
+    crate::db::crypto::export_decrypted_copy(pool, &portable_db_path).await?;
+    let mut export_sources = source_paths.clone();
+    export_sources.db_path = portable_db_path;
+
     let payload_file = NamedTempFile::new().context("failed to create temporary backup payload")?;
-    write_payload_zip(&source_paths, payload_file.path(), &manifest, &target)?;
+    write_payload_zip(&export_sources, payload_file.path(), &manifest, &target)?;
     let total_bytes = write_container(&target, payload_file.path(), options.mode, password)?;
 
     Ok(ExportHistoryBackupResult {

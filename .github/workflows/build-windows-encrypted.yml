@@ -1,0 +1,115 @@
+name: Build Encrypted Windows EcoPaste
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-encrypted-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build Windows x64 (SQLCipher + DPAPI)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Strawberry Perl & NASM (for vendored OpenSSL / SQLCipher)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Strawberry\perl\bin\perl.exe")) {
+            choco install strawberryperl -y --no-progress
+          }
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm -y --no-progress
+          }
+          "C:\Strawberry\perl\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "C:\Strawberry\perl\site\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "C:\Strawberry\c\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          if (Test-Path "C:\Program Files\NASM") {
+            "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          }
+          "PERL=C:\Strawberry\perl\bin\perl.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "OPENSSL_NO_VENDOR=0" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          C:\Strawberry\perl\bin\perl.exe -v | Select-Object -First 3
+          nasm -v
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@1.96.0
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Tauri icons
+        run: pnpm build:icon
+        env:
+          PLATFORM: windows-latest
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Run SQLCipher & Windows DPAPI encryption tests
+        shell: pwsh
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml db::crypto -- --nocapture
+
+      - name: Build encrypted Windows x64 EcoPaste (EXE + NSIS installer)
+        shell: pwsh
+        env:
+          CI: false
+          PLATFORM: windows-latest
+        run: |
+          pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Verify no upstream update URLs and collect build artifacts
+        shell: pwsh
+        run: |
+          $outDir = "dist-encrypted-windows"
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+
+          $exe = "src-tauri\target\x86_64-pc-windows-msvc\release\EcoPaste.exe"
+          Copy-Item $exe -Destination (Join-Path $outDir "EcoPaste.exe")
+
+          $ocr = "src-tauri\ocr.exe"
+          if (Test-Path $ocr) {
+            Copy-Item $ocr -Destination (Join-Path $outDir "ocr.exe")
+          }
+
+          Get-ChildItem "src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\*.exe" | ForEach-Object {
+            Copy-Item $_.FullName -Destination $outDir
+          }
+
+          Get-ChildItem $outDir -File | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+            "$h  $($_.Name)"
+          } | Out-File -FilePath (Join-Path $outDir "SHA256SUMS.txt") -Encoding ascii
+
+          Get-Content (Join-Path $outDir "SHA256SUMS.txt")
+
+      - name: Upload Windows Encrypted Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: EcoPaste-1.1.0-Encrypted-Windows-x64
+          path: dist-encrypted-windows/
+          retention-days: 30

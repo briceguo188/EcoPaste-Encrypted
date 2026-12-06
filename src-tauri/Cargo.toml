@@ -31,6 +31,7 @@ anyhow = "1"
 tauri-plugin-log = "2"
 log = "0.4"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "chrono", "migrate"] }
+libsqlite3-sys = { version = "0.37", features = ["bundled-sqlcipher-vendored-openssl"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 blake3 = "1"
 clipboard-rs = "0.3"
@@ -83,6 +84,7 @@ windows-result = "0.4"
 windows = { version = "0.52", features = [
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Security_Cryptography",
     "Win32_System_Com",
     "Win32_System_Ole",
     "Win32_System_Memory",

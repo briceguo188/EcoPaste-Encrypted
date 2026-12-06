@@ -1,3 +1,5 @@
+#![allow(dead_code, unused_imports)]
+
 use std::{sync::Mutex, time::Duration};
 
 use anyhow::Context;
@@ -154,52 +156,10 @@ pub async fn status(app: &AppHandle) -> AppUpdateStatus {
         .snapshot(app.package_info().version.to_string())
 }
 
-pub async fn check(app: &AppHandle, mode: CheckMode) -> Result<AppUpdateStatus> {
-    if matches!(mode, CheckMode::Auto) && !should_auto_check(app) {
-        return Ok(status(app).await);
-    }
-
-    let settings = app.state::<SettingsStore>().snapshot();
-    let endpoints = update_endpoints(
-        settings.update.include_beta,
-        settings.update.include_nightly,
-    )?;
-    let updater = app
-        .updater_builder()
-        .endpoints(endpoints)
-        .context("failed to configure update endpoints")?
-        .build()
-        .context("failed to build updater")?;
-
-    let found = updater
-        .check()
-        .await
-        .context("failed to check for updates")?;
-    let state = app.state::<UpdateState>();
-
-    if let Some(update) = found {
-        let metadata = metadata_from_update(&update);
-        let skipped = settings
-            .update
-            .skipped_version
-            .as_deref()
-            .is_some_and(|version| version == metadata.version);
-
-        if skipped {
-            state.set_update(None);
-        } else {
-            state.set_update(Some(PendingUpdate {
-                update,
-                metadata,
-                bytes: None,
-            }));
-        }
-    } else {
-        state.set_update(None);
-    }
-
-    persist_last_checked_at(app);
-
+pub async fn check(app: &AppHandle, _mode: CheckMode) -> Result<AppUpdateStatus> {
+    // 加密自编译版本禁用官方在线更新，彻底避免联网请求及被官版明文包覆盖。
+    log::info!("online update check is disabled in encrypted self-hosted build");
+    app.state::<UpdateState>().set_update(None);
     Ok(status(app).await)
 }
 
@@ -256,22 +216,9 @@ pub fn skip(app: &AppHandle, version: String) -> Result<AppUpdateStatus> {
         .snapshot(app.package_info().version.to_string()))
 }
 
-pub fn schedule_auto_check(app: &AppHandle) {
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(AUTO_CHECK_INITIAL_DELAY_SECONDS)).await;
-
-        loop {
-            let delay = next_auto_check_delay(&handle);
-            if !delay.is_zero() {
-                tokio::time::sleep(delay).await;
-                continue;
-            }
-
-            run_auto_check(&handle).await;
-            tokio::time::sleep(Duration::from_secs(AUTO_CHECK_FAILURE_RETRY_SECONDS)).await;
-        }
-    });
+pub fn schedule_auto_check(_app: &AppHandle) {
+    // 加密自编译版本禁用后台定时更新检查，保持零外联。
+    log::info!("background auto-update check is disabled in encrypted self-hosted build");
 }
 
 async fn run_auto_check(app: &AppHandle) {
