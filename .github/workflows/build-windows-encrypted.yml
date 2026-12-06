@@ -100,10 +100,12 @@ jobs:
             Copy-Item $_.FullName -Destination $outDir
           }
 
-          Get-ChildItem $outDir -File | ForEach-Object {
+          $files = Get-ChildItem $outDir -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" }
+          $sums = $files | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
             "$h  $($_.Name)"
-          } | Out-File -FilePath (Join-Path $outDir "SHA256SUMS.txt") -Encoding ascii
+          }
+          $sums | Out-File -FilePath (Join-Path $outDir "SHA256SUMS.txt") -Encoding ascii
 
           Get-Content (Join-Path $outDir "SHA256SUMS.txt")
 
