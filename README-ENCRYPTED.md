@@ -20,6 +20,10 @@
 5. **彻底禁用官方在线自动更新**（`src-tauri/tauri.conf.json`, `src-tauri/src/update.rs`）
    - 移除 `releases.ecopaste.cn` 更新检查与后台定时器，零外联，避免误升级回官版明文 `.exe`。
 
+## 备份大小限制
+
+`.ecopastebak` 继续使用 v1 格式。明文备份需小于 4 GiB，加密备份上限为 512 MiB。每份备份最多包含 50,000 个 ZIP 条目，目录记录上限为 32 MiB。解包后总大小上限为 8 GiB，单文件上限为 2 GiB，清单和设置文件各自上限为 16 MiB。导入会在应用备份数据前完成这些检查。
+
 ## GitHub Actions 云端编译（Windows x64）
 
 1. 在 GitHub 创建一个**私有仓库**（例如 `EcoPaste-Encrypted`）；

@@ -75,6 +75,10 @@ jobs:
           cargo test --manifest-path src-tauri/Cargo.toml db::crypto -- --nocapture
           cargo test --manifest-path src-tauri/Cargo.toml window::position -- --nocapture
 
+      - name: Test backup import limits and format compatibility
+        run: |
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --lib backup::
+
       - name: Build encrypted Windows x64 EcoPaste (EXE + NSIS installer)
         shell: pwsh
         env:
